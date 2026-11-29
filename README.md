@@ -1,289 +1,60 @@
-\# X7 AI
+# X7 AI
 
+X7 AI is a local URL risk scanner built with Python, Flask, and SQLite. Paste a link to see a score from 0 to 100 and the signals behind it. The scanner examines the URL text without opening the destination.
 
+> This guide covers the app on `main`. The [updated release branch](https://github.com/Vikasyadav12960/X7-ai/tree/codex/x7-ai-release) has a redesigned scanner, origin-only history, opt-in Ollama explanations, and automated tests. [Read the release setup guide](https://github.com/Vikasyadav12960/X7-ai/blob/codex/x7-ai-release/README.md).
 
-\*\*A local-first AI-assisted URL security scanner.\*\*
+## Quick start
 
+Install Python 3.10 or newer and Git, then clone the project.
 
-
-X7 AI analyzes submitted URLs using rule-based security checks and provides additional explanations through a locally running AI model.
-
-
-
-\## Features
-
-
-
-\- Rule-based URL risk detection
-
-\- Risk scoring from 0 to 100
-
-\- Safe, suspicious and dangerous classifications
-
-\- Detection reasons for flagged URLs
-
-\- Local AI explanations powered by Ollama and Hermes 3
-
-\- SQLite scan history
-
-\- Dark-themed web interface
-
-\- AI fallback when the local model is unavailable
-
-
-
-\## Technology Stack
-
-
-
-| Component | Technology |
-
-|---|---|
-
-| Backend | Python, Flask |
-
-| Frontend | HTML, CSS |
-
-| Database | SQLite |
-
-| AI runtime | Ollama |
-
-| AI model | Hermes 3 |
-
-
-
-\## Project Structure
-
-
-
-```text
-
-X7-ai/
-
-├── app.py
-
-├── ai.py
-
-├── checker.py
-
-├── db.py
-
-├── requirements.txt
-
-├── README.md
-
-├── .gitignore
-
-└── templates/
-
-&#x20;   └── index.html
-
-```
-
-
-
-\## Requirements
-
-
-
-\- Python 3.10 or newer
-
-\- Ollama
-
-\- Hermes 3 model
-
-
-
-\## Installation
-
-
-
-Clone the repository:
-
-
-
-```bash
-
+```sh
 git clone https://github.com/Vikasyadav12960/X7-ai.git
-
 cd X7-ai
-
 ```
 
-
-
-Create and activate a virtual environment.
-
-
-
-\*\*Windows PowerShell:\*\*
-
-
+### Windows PowerShell
 
 ```powershell
-
 python -m venv venv
-
-.\\venv\\Scripts\\Activate.ps1
-
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m flask --app app --no-debug run --host 127.0.0.1 --port 5000
 ```
 
+### macOS and Linux
 
-
-Install dependencies:
-
-
-
-```powershell
-
-pip install -r requirements.txt
-
+```sh
+python3 -m venv venv
+./venv/bin/python -m pip install -r requirements.txt
+./venv/bin/python -m flask --app app --no-debug run --host 127.0.0.1 --port 5000
 ```
 
+Open [X7 AI on localhost](http://127.0.0.1:5000), enter `https://example.com`, and select **Check link**. Press Ctrl+C in the terminal to stop the app.
 
+## How scoring works
 
-\## Configure Local AI
-
-
-
-Install Ollama from:
-
-
-
-https://ollama.com/
-
-
-
-Download the model:
-
-
-
-```bash
-
-ollama pull hermes3
-
-```
-
-
-
-Start Ollama and make sure its local API is available at:
-
-
-
-```text
-
-http://127.0.0.1:11434
-
-```
-
-
-
-X7 AI uses the local `hermes3:latest` model for scan explanations.
-
-
-
-\## Run the Application
-
-
-
-Start the Flask application:
-
-
-
-```powershell
-
-python app.py
-
-```
-
-
-
-Open:
-
-
-
-```text
-
-http://127.0.0.1:5000
-
-```
-
-
-
-Paste a URL into the scanner and submit it to view the result.
-
-
-
-\## Risk Classification
-
-
-
-| Risk Score | Classification |
-
-|---|---|
-
+| Risk score | Verdict |
+| --- | --- |
 | 0–29 | Safe |
-
 | 30–59 | Suspicious |
-
 | 60–100 | Dangerous |
 
+The rules look for signals such as IP addresses in place of domain names, link shorteners, lookalike domain names, and common phishing terms. A **Safe** verdict means the score fell below 30. The app evaluates URL text and does not check page content, redirects, or live reputation, so verify unexpected links through a trusted source.
 
+## Optional Ollama explanations
 
-The scanner uses heuristic indicators such as IP-based URLs, brand impersonation, suspicious TLDs, URL shorteners, and suspicious keywords.
+The scanner can score links on its own. For an explanation, [install Ollama](https://ollama.com/), start its local service, and download Hermes 3.
 
+```sh
+ollama pull hermes3
+```
 
+The app automatically tries `hermes3:latest` at `127.0.0.1:11434` for each scan. If the service or model is unavailable, the rule-based score and verdict remain available. The model explains the result while the rules calculate the score and verdict.
 
-Scores are capped at 100.
+## Scan history and privacy
 
+On `main`, the app stores the **full submitted URL**, score, verdict, and detected signals in `x7.db` and includes the full URL in the local Ollama request. The page shows the 10 most recent scans. Avoid submitting URLs that contain passwords, access tokens, or other private values. The database file is ignored by Git.
 
+## License
 
-\## AI Analysis
-
-
-
-The rule-based detection engine determines the risk score and verdict.
-
-
-
-Hermes 3 provides an explanation of the detected indicators. It does not determine or override the scanner's verdict.
-
-
-
-If local AI analysis is unavailable, the rule-based result remains available.
-
-
-
-\## Database
-
-
-
-Scan history is stored locally in SQLite.
-
-
-
-The local database file is excluded from Git to prevent personal scan history from being published.
-
-
-
-\## Security Disclaimer
-
-
-
-X7 AI is an experimental security-analysis project.
-
-
-
-Its heuristic checks can produce false positives and false negatives. A safe classification does not guarantee that a URL is legitimate or free from threats.
-
-
-
-Always verify important links through trusted sources. Do not enter sensitive information into suspicious websites.
-
-
-
-\## License
-
-
-
-No license has been specified yet.
+X7 AI is released under the [MIT License](LICENSE).
