@@ -1,77 +1,123 @@
-﻿<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>X7 AI - Link Checker</title>
-  <style>
-    body { font-family: Arial, sans-serif; background: #0d0f1a; color: #e5e7eb;
-           display: flex; justify-content: center; padding: 60px 0; }
-    .box { width: 560px; text-align: center; }
-    h1 { color: #8b5cf6; }
-    input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333;
-            background: #151826; color: white; box-sizing: border-box; }
-    button { margin-top: 12px; padding: 12px 24px; border: none; border-radius: 8px;
-             background: #8b5cf6; color: white; cursor: pointer; }
-    .result { margin-top: 24px; padding: 16px; background: #151826; border-radius: 8px;
-              text-align: left; border-left: 6px solid #888; }
-    .safe { border-color: #22c55e; }
-    .suspicious { border-color: #f59e0b; }
-    .dangerous { border-color: #ef4444; }
-    .badge-safe { color: #22c55e; } .badge-suspicious { color: #f59e0b; }
-    .badge-dangerous { color: #ef4444; }
-    .ai-analysis {
-      margin-top: 20px;
-      padding: 16px;
-      background: #101827;
-      border: 1px solid #3730a3;
-      border-radius: 10px;
-      line-height: 1.7;
-    }
-    .ai-analysis h3 { color: #a78bfa; margin-top: 0; }
-    table { width: 100%; text-align: left; font-size: 14px; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1110">
+  <title>X7 AI · Link risk scanner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
-  <div class="box">
-    <h1>X7 AI</h1>
-    <p>Paste a link to check if it's safe.</p>
-    <form method="POST">
-      <input type="text" name="url" placeholder="https://example.com" required>
-      <button type="submit">Check link</button>
-    </form>
+  {% set verdict_labels = {'safe': 'Low risk', 'suspicious': 'Suspicious', 'dangerous': 'High risk'} %}
+  <header class="topbar">
+    <div class="shell topbar-content">
+      <a class="brand" href="{{ url_for('index') }}" aria-label="X7 AI home">
+        <span class="brand-mark" aria-hidden="true">X7</span>
+        <span>X7 <span class="brand-ai">AI</span></span>
+      </a>
+      <span class="local-status"><span aria-hidden="true"></span> Local workspace</span>
+    </div>
+  </header>
 
-    {% if result %}
-      <div class="result {{ result.verdict }}">
-        <h2 class="badge-{{ result.verdict }}">
-          {{ result.verdict|upper }} (risk score {{ result.score }}/100)
-        </h2>
-        <div style="word-break:break-all;">{{ result.url }}</div>
-        <ul>
-          {% for r in result.reasons %}<li>{{ r }}</li>{% endfor %}
-        </ul>
-        <div class="ai-analysis">
-          <h3>X7 AI Analysis</h3>
-          <div style="white-space: pre-wrap;">{{ result.ai_analysis }}</div>
+  <main class="shell">
+    <div class="intro">
+      <h1>Link risk scanner<span aria-hidden="true">.</span></h1>
+      <p>Inspect a URL for signs of phishing and deception without opening the link.</p>
+    </div>
+
+    {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+
+    <div class="workspace">
+      <section class="panel scan-panel" aria-labelledby="scan-title">
+        <div class="panel-title">
+          <span class="panel-icon icon-link" aria-hidden="true"></span>
+          <h2 id="scan-title">Scan a link</h2>
         </div>
-      </div>
-    {% endif %}
+        <form method="post" action="{{ url_for('submit_scan') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="url">URL to inspect</label>
+          <input id="url" name="url" type="text" inputmode="url" maxlength="{{ max_url_length }}" required
+                 placeholder="https://example.com" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 aria-describedby="url-help{% if error %} url-error{% endif %}" {% if error %}aria-invalid="true" autofocus{% endif %}>
+          {% if error %}<p id="url-error" class="error" role="alert">{{ error }}</p>{% endif %}
+          <p id="url-help" class="field-help">Enter a web address with or without https://.</p>
+          <button class="primary" type="submit">Scan link <span aria-hidden="true">↗</span></button>
+        </form>
+        <div class="privacy">
+          <span class="icon-lock" aria-hidden="true"></span>
+          <div>
+            <strong>Private by design</strong>
+            <p>History saves the origin instead of the full URL. {% if ai_enabled %}Ollama receives only the score, verdict, and detected signals.{% else %}Ollama explanations are off.{% endif %}</p>
+          </div>
+        </div>
+      </section>
 
-    <h3 style="margin-top:32px;">Recent scans</h3>
-    {% if scans %}
-      <table>
-        <tr><th>Link</th><th>Verdict</th><th>Score</th></tr>
-        {% for s in scans %}
-          <tr>
-            <td style="word-break:break-all;">{{ s["url"] }}</td>
-            <td class="badge-{{ s['verdict'] }}">{{ s["verdict"] }}</td>
-            <td>{{ s["score"] }}</td>
-          </tr>
-        {% endfor %}
-      </table>
-    {% else %}
-      <p style="color:#888;">No scans yet.</p>
-    {% endif %}
-  </div>
+      <section class="panel assessment" aria-labelledby="result-title">
+        <div class="panel-title">
+          <span class="panel-icon icon-signal" aria-hidden="true"></span>
+          <h2 id="result-title"{% if result %} tabindex="-1" autofocus{% endif %}>Risk assessment</h2>
+        </div>
+        {% if result %}
+          <div class="assessment-body">
+            <div class="score-row">
+              <p class="score"><strong>{{ result.score }}</strong><span> / 100</span></p>
+              <span class="pill {{ result.verdict }}">{{ verdict_labels.get(result.verdict, result.verdict) }}</span>
+            </div>
+            <meter class="{{ result.verdict }}" min="0" max="100" value="{{ result.score }}" aria-label="Risk score">{{ result.score }} out of 100</meter>
+            <p class="analyzed-url"><span>Origin</span> <bdi>{{ result.url }}</bdi></p>
+            <h3>Detected signals</h3>
+            <ul class="signals">
+              {% for reason in result.reasons %}<li>{{ reason }}</li>{% else %}<li>No risk signals detected.</li>{% endfor %}
+            </ul>
+            <div class="explanation">
+              <div class="explanation-header">
+                <h3>Explanation</h3>
+                <span>{{ 'Local Ollama' if result.ai_source == 'ollama' else 'Rule-based' }}</span>
+              </div>
+              <p>{{ result.ai_analysis }}</p>
+            </div>
+          </div>
+        {% else %}
+          <div class="empty-assessment">
+            <div class="empty-gauge" aria-hidden="true"><span></span></div>
+            <strong>Waiting for a scan</strong>
+            <p>Submit a URL to see its risk score and what contributed to it.</p>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+
+    <section id="history" class="panel history" aria-labelledby="history-title">
+      <div class="panel-title">
+        <span class="panel-icon icon-clock" aria-hidden="true"></span>
+        <h2 id="history-title">Recent scans</h2>
+      </div>
+      {% if scans %}
+        <table>
+          <thead><tr><th scope="col">Origin</th><th scope="col">Verdict</th><th scope="col">Score</th></tr></thead>
+          <tbody>
+            {% for scan in scans %}
+              <tr>
+                <td><bdi>{{ scan.url }}</bdi></td>
+                <td><span class="pill {{ scan.verdict }}">{{ verdict_labels.get(scan.verdict, scan.verdict) }}</span></td>
+                <td class="history-score">{{ scan.score }}<span> / 100</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <details class="clear">
+          <summary>Clear history</summary>
+          <form method="post" action="{{ url_for('clear_history') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <p>Delete all saved scans from this workspace?</p>
+            <button class="danger-button" type="submit">Delete all scans</button>
+          </form>
+        </details>
+      {% else %}
+        <p class="empty-history">No scans yet. Your recent results will appear here.</p>
+      {% endif %}
+    </section>
+    <footer>Scores reflect signals found in the URL text. A low score cannot guarantee a safe destination.</footer>
+  </main>
 </body>
 </html>
-
