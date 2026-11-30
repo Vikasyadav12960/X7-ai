@@ -1,12 +1,20 @@
+"""Validate and score URL text without contacting the destination."""
+
+import ipaddress
 import re
-from urllib.parse import urlparse
+from dataclasses import dataclass
+from urllib.parse import SplitResult, unquote, urlsplit
 
-RISKY_TLDS = {".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".click", ".zip", ".work"}
+import idna
+
+
+MAX_URL_LENGTH = 2048
+RISKY_TLDS = {"tk", "ml", "ga", "cf", "gq", "xyz", "top", "click", "zip", "work"}
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "cutt.ly"}
-SCAM_WORDS = ["free", "recharge", "prize", "winner", "claim", "verify",
-              "login", "update", "secure", "kyc", "otp", "internship", "offer"]
-
-# brand name -> its real domains
+SCAM_WORDS = (
+    "free", "recharge", "prize", "winner", "claim", "verify", "login",
+    "update", "secure", "kyc", "otp", "internship", "offer",
+)
 BRANDS = {
     "paypal": ("paypal.com",),
     "google": ("google.com",),
@@ -21,88 +29,147 @@ BRANDS = {
     "microsoft": ("microsoft.com",),
 }
 
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE | re.ASCII)
+_IPV6_AUTHORITY = re.compile(r"\[[0-9a-fA-F:.]+\](?::[0-9]+)?")
+_DOMAIN_AUTHORITY = re.compile(r"[^:\[\]]+(?::[0-9]+)?")
+_NUMERIC_LABEL = re.compile(r"(?:[0-9]+|0x[0-9a-f]+)")
 
-def check_url(raw_url):
-    """Returns (score, verdict, reasons). Score goes from 0 to 100."""
+
+class InvalidURL(ValueError):
+    """The input cannot be interpreted as an HTTP(S) URL."""
+
+
+@dataclass(frozen=True)
+class ScanResult:
+    url: str
+    score: int
+    verdict: str
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _ParsedURL:
+    url: str
+    parts: SplitResult
+    host: str
+    origin: str
+    is_ip: bool
+    is_international: bool
+    explicit_scheme: bool
+
+
+def _parse_url(raw_url: str) -> _ParsedURL:
+    # Permit spaces around pasted text, but reject hidden control characters
+    # before urlsplit can silently remove them.
+    if any(ord(char) < 32 or ord(char) == 127 for char in raw_url):
+        raise InvalidURL("Remove line breaks or control characters from the URL.")
     url = raw_url.strip()
-    had_scheme = "://" in url
-    parsed = urlparse(url if had_scheme else "http://" + url)
-    host = (parsed.hostname or "").lower()
+    if not url:
+        raise InvalidURL("Enter a URL to scan.")
+    if len(url) > MAX_URL_LENGTH:
+        raise InvalidURL(f"Enter a URL with at most {MAX_URL_LENGTH:,} characters.")
+    if "\\" in url or any(char.isspace() for char in url):
+        raise InvalidURL("Remove spaces and backslashes from the URL.")
 
-    score = 0
-    reasons = []
+    explicit_scheme = _SCHEME.match(url) is not None
+    try:
+        parts = urlsplit(url if explicit_scheme else f"https://{url}")
+        if parts.scheme not in {"http", "https"}:
+            raise InvalidURL("Enter an HTTP or HTTPS URL.")
+        authority = parts.netloc.rsplit("@", 1)[-1]
+        authority_pattern = _IPV6_AUTHORITY if authority.startswith("[") else _DOMAIN_AUTHORITY
+        if not authority_pattern.fullmatch(authority) or not parts.hostname:
+            raise InvalidURL("Enter a valid HTTP or HTTPS hostname.")
+        port = parts.port
+        if port == 0:
+            raise InvalidURL("Enter a port between 1 and 65535.")
+    except InvalidURL:
+        raise
+    except ValueError as error:
+        raise InvalidURL("Enter a valid hostname and port.") from error
 
-    if not host:
-        return 100, "dangerous", ["This does not look like a valid link."]
-
-    # 1. IP address instead of a domain name
-    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host):
-        score += 30
-        reasons.append("Uses an IP address instead of a domain name.")
-
-    # 2. '@' trick: http://google.com@evil.com really goes to evil.com
-    if "@" in parsed.netloc:
-        score += 30
-        reasons.append("Contains '@', which can hide the real destination.")
-
-    # 3. Punycode (lookalike characters)
-    if "xn--" in host:
-        score += 25
-        reasons.append("Domain uses lookalike characters (punycode).")
-
-    # 4. Brand impersonation
-    for brand, real_domains in BRANDS.items():
-        if brand in host:
-            is_real = any(host == d or host.endswith("." + d) for d in real_domains)
-            if not is_real:
-                score += 35
-                reasons.append(f"Mentions '{brand}' but is not the real {brand} website.")
-                break
-
-    # 5. Risky domain endings
-    if any(host.endswith(tld) for tld in RISKY_TLDS):
-        score += 15
-        reasons.append("Uses a domain ending often seen in scam sites.")
-
-    # 6. URL shorteners hide the real destination
-    if host in SHORTENERS:
-        score += 15
-        reasons.append("Shortened link: the real destination is hidden.")
-
-    # 7. Too many subdomains
-    if host.count(".") >= 4:
-        score += 15
-        reasons.append("Has an unusually long chain of subdomains.")
-
-    # 8. Many hyphens in the domain
-    if host.count("-") >= 3:
-        score += 10
-        reasons.append("Domain contains many hyphens.")
-
-    # 9. Very long URL
-    if len(url) > 75:
-        score += 10
-        reasons.append("The link is unusually long.")
-
-    # 10. Explicit plain http (only if the user typed it)
-    if had_scheme and parsed.scheme == "http":
-        score += 10
-        reasons.append("Not using HTTPS (connection is not encrypted).")
-
-    # 11. Scam keywords (capped so one rule can't dominate)
-    hits = [w for w in SCAM_WORDS if w in url.lower()]
-    if hits:
-        score += min(10 * len(hits), 30)
-        reasons.append("Contains suspicious words: " + ", ".join(hits) + ".")
-
-    score = min(score, 100)
-    if score >= 60:
-        verdict = "dangerous"
-    elif score >= 30:
-        verdict = "suspicious"
+    raw_host = parts.hostname
+    is_international = False
+    try:
+        address = ipaddress.ip_address(raw_host.removesuffix("."))
+    except ValueError:
+        try:
+            host = idna.encode(raw_host, uts46=True).decode("ascii").removesuffix(".")
+        except idna.IDNAError as error:
+            raise InvalidURL("Enter a valid hostname.") from error
+        labels = host.split(".")
+        # Browsers may interpret decimal or hexadecimal host labels as IPs.
+        # Highlight these forms without opening them or relying on DNS.
+        is_ip = all(_NUMERIC_LABEL.fullmatch(label) for label in labels)
+        is_international = not raw_host.isascii() or any(label.startswith("xn--") for label in labels)
+        display_host = host
     else:
-        verdict = "safe"
-        if not reasons:
-            reasons.append("No red flags found by our rules.")
+        host = address.compressed
+        is_ip = True
+        display_host = f"[{host}]" if address.version == 6 else host
 
-    return score, verdict, reasons
+    origin = f"{parts.scheme}://{display_host}"
+    if port is not None:
+        origin += f":{port}"
+    return _ParsedURL(url, parts, host, origin, is_ip, is_international, explicit_scheme)
+
+
+def redact_url(raw_url: str) -> str:
+    """Return the origin alone for storage and display."""
+    return _parse_url(raw_url).origin
+
+
+def _brand_match(brand: str, host: str) -> bool:
+    if len(brand) < 4:
+        return brand in re.split(r"[.-]", host)
+    return brand in host
+
+
+def scan_url(raw_url: str) -> ScanResult:
+    parsed = _parse_url(raw_url)
+    parts = parsed.parts
+    host = parsed.host
+    indicators: list[tuple[int, str]] = []
+
+    if parsed.is_ip:
+        indicators.append((30, "Uses an IP address or numeric host instead of a domain name."))
+    if parts.username is not None:
+        indicators.append((30, "Contains user information before the hostname, which can obscure the destination."))
+    if parsed.is_international:
+        indicators.append((25, "Uses an internationalized hostname. Check for characters that resemble a familiar domain."))
+    for brand, official_domains in BRANDS.items():
+        if _brand_match(brand, host) and not any(
+            host == domain or host.endswith(f".{domain}") for domain in official_domains
+        ):
+            indicators.append((35, f"The hostname contains “{brand}” outside its recognized domains."))
+            break
+    _, separator, suffix = host.rpartition(".")
+    if separator and suffix in RISKY_TLDS:
+        indicators.append((15, "Uses a domain ending associated with a higher risk of abuse."))
+    if host in SHORTENERS:
+        indicators.append((15, "Uses a link shortener that hides the final destination."))
+    if not parsed.is_ip and host.count(".") >= 4:
+        indicators.append((15, "Has an unusually long chain of subdomains."))
+    if sum(label.removeprefix("xn--").count("-") for label in host.split(".")) >= 3:
+        indicators.append((10, "The hostname contains several hyphens."))
+    if len(parsed.url) > 75:
+        indicators.append((10, "The URL is unusually long."))
+    if parsed.explicit_scheme and parts.scheme == "http":
+        indicators.append((10, "Uses HTTP, which sends traffic without HTTPS encryption."))
+
+    text_to_check = " ".join((host, parts.path, parts.query, parts.fragment))
+    tokens = set(re.findall(r"[a-z0-9]+", unquote(text_to_check).lower()))
+    hits = [word for word in SCAM_WORDS if word in tokens]
+    if hits:
+        indicators.append((min(10 * len(hits), 30), f"Contains words often used in lures: {', '.join(hits)}."))
+
+    score = min(sum(points for points, _ in indicators), 100)
+    verdict = "dangerous" if score >= 60 else "suspicious" if score >= 30 else "safe"
+    reasons = tuple(reason for _, reason in indicators) or ("No risk indicators matched the scanner rules.",)
+    return ScanResult(parsed.origin, score, verdict, reasons)
+
+
+def check_url(raw_url: str) -> tuple[int, str, list[str]]:
+    """Return the original public score, verdict, and reasons tuple."""
+    result = scan_url(raw_url)
+    return result.score, result.verdict, list(result.reasons)

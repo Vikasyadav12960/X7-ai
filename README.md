@@ -1,59 +1,90 @@
 # X7 AI
 
-X7 AI is a local URL risk scanner built with Python, Flask, and SQLite. Paste a link to see a score from 0 to 100 and the signals behind it. The scanner examines the URL text without opening the destination.
-
-> This guide covers the app on `main`. The [updated release branch](https://github.com/Vikasyadav12960/X7-ai/tree/codex/x7-ai-release) has a redesigned scanner, origin-only history, opt-in Ollama explanations, and automated tests. [Read the release setup guide](https://github.com/Vikasyadav12960/X7-ai/blob/codex/x7-ai-release/README.md).
+X7 AI is a local URL risk checker. Paste a link to see a risk score, the signals behind it, and your recent scans. The scanner examines the text you submit and works offline once its Python dependencies are installed.
 
 ## Quick start
 
-Install Python 3.10 or newer and Git, then clone the project.
+Use Python 3.10 or later. From the project directory, create a virtual environment, install the dependencies, and run the app.
 
-```sh
-git clone https://github.com/Vikasyadav12960/X7-ai.git
-cd X7-ai
-```
-
-### Windows PowerShell
+**Windows PowerShell**
 
 ```powershell
 python -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\venv\Scripts\python.exe -m flask --app app --no-debug run --host 127.0.0.1 --port 5000
+.\venv\Scripts\python.exe app.py
 ```
 
-### macOS and Linux
+**macOS or Linux**
 
 ```sh
 python3 -m venv venv
 ./venv/bin/python -m pip install -r requirements.txt
-./venv/bin/python -m flask --app app --no-debug run --host 127.0.0.1 --port 5000
+./venv/bin/python app.py
 ```
 
-Open [X7 AI on localhost](http://127.0.0.1:5000), enter `https://example.com`, and select **Check link**. Press Ctrl+C in the terminal to stop the app.
+Open [X7 AI on localhost](http://127.0.0.1:5000) and try `https://example.com`. Press Ctrl+C in the terminal to stop the server.
 
-## How scoring works
+## Reading a result
 
-| Risk score | Verdict |
+Paste an HTTP or HTTPS URL up to 2,048 characters long. If you omit the scheme, the scanner assumes HTTPS.
+
+| Score | Classification |
 | --- | --- |
-| 0–29 | Safe |
+| 0–29 | Low risk |
 | 30–59 | Suspicious |
-| 60–100 | Dangerous |
+| 60–100 | High risk |
 
-The rules look for signals such as IP addresses in place of domain names, link shorteners, lookalike domain names, and common phishing terms. A **Safe** verdict means the score fell below 30. The app evaluates URL text and does not check page content, redirects, or live reputation, so verify unexpected links through a trusted source.
+The rules look for signals such as IP addresses in place of domain names, known shorteners, brand names on unfamiliar domains, and words commonly seen in phishing links. Each result lists the signals that contributed to its score. These are heuristics, so both false alarms and missed threats are possible. A low score indicates few or no matching signals. For sensitive actions, verify the destination through a trusted source.
 
-## Optional Ollama explanations
+X7 AI analyzes URL text without visiting the destination, resolving its domain, following redirects, or checking live reputation. Shortened links remain shortened.
 
-The scanner can score links on its own. For an explanation, [install Ollama](https://ollama.com/), start its local service, and download Hermes 3.
+## Optional local explanations
+
+Install Ollama, start it, and download the default local Hermes 3 model. If the Ollama service is already running, proceed straight to the model download. [Ollama quickstart](https://docs.ollama.com/quickstart) · [Hermes 3 model](https://ollama.com/library/hermes3)
 
 ```sh
 ollama pull hermes3
 ```
 
-The app automatically tries `hermes3:latest` at `127.0.0.1:11434` for each scan. If the service or model is unavailable, the rule-based score and verdict remain available. The model explains the result while the rules calculate the score and verdict.
+If Ollama is installed but its service is stopped, run `ollama serve` in a separate terminal before downloading the model or starting X7 AI.
 
-## Scan history and privacy
+Set `X7_ENABLE_OLLAMA=1` before starting X7 AI.
 
-On `main`, the app stores the **full submitted URL**, score, verdict, and detected signals in `x7.db` and includes the full URL in the local Ollama request. The page shows the 10 most recent scans. Avoid submitting URLs that contain passwords, access tokens, or other private values. The database file is ignored by Git.
+```powershell
+$env:X7_ENABLE_OLLAMA = "1"
+.\venv\Scripts\python.exe app.py
+```
+
+```sh
+X7_ENABLE_OLLAMA=1 ./venv/bin/python app.py
+```
+
+Ollama receives the score, classification, and rule-generated indicators at `127.0.0.1:11434`. The rules determine the result in every case. If Ollama is unavailable, the app provides an explanation from the rules.
+
+## History and local configuration
+
+X7 AI keeps scan history in the local SQLite database and shows the ten most recent scans. It records the URL origin (scheme, host, and optional port), the score, the classification, the indicators, and the scan time. URL credentials, paths, query strings, and fragments are discarded from history. The app redacts legacy history when it opens an existing database. Use **Clear history** in the app to remove all saved scans. Existing database backups retain the data they contained when created.
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `X7_DATABASE` | `x7.db` in the project directory | Use a different SQLite file. |
+| `X7_ENABLE_OLLAMA` | Disabled | Set to `1` to enable model explanations. |
+| `X7_OLLAMA_MODEL` | `hermes3:latest` | Select an installed local Ollama model. |
+| `X7_OLLAMA_TIMEOUT` | `15` seconds | Set an Ollama request timeout greater than zero and up to 120 seconds. |
+
+The bundled server binds to `127.0.0.1:5000` with Flask debug mode off. It is intended for single-user local use. Keep both X7 AI and Ollama on loopback. Anyone who can access the X7 AI instance can access its scan history.
+
+## Run the tests
+
+The tests use temporary data and mock Ollama. Run them with the same virtual environment you created during setup.
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+```sh
+./venv/bin/python -m unittest discover -s tests -v
+```
 
 ## License
 
