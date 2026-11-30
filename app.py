@@ -4,7 +4,7 @@ import os
 import secrets
 import sqlite3
 
-from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
 
 from ai import MODEL, TIMEOUT, analyze_url
 from checker import MAX_URL_LENGTH, InvalidURL, scan_url
@@ -105,6 +105,24 @@ def create_app(test_config=None):
         clear_scans(database=database)
         flash("Scan history cleared.")
         return redirect(url_for("index", _anchor="history"), code=303)
+
+    @app.post("/history/export")
+    def export_history():
+        validate_csrf()
+        # SQLite treats a negative LIMIT as unlimited. The dashboard still shows only ten rows.
+        scans = get_recent_scans(limit=-1, database=database)
+        response = jsonify(version=1, scans=[
+            {
+                "origin": scan["url"],
+                "score": scan["score"],
+                "verdict": scan["verdict"],
+                "indicators": scan["reasons"].split(" | ") if scan["reasons"] else [],
+                "created_at_utc": scan["created_at"],
+            }
+            for scan in scans
+        ])
+        response.headers["Content-Disposition"] = 'attachment; filename="x7-scan-history.json"'
+        return response
 
     @app.errorhandler(400)
     def bad_request(error):
