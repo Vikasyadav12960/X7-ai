@@ -84,6 +84,27 @@ class ScanAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.read_history(), [])
 
+    def test_export_downloads_all_origins_without_changing_history(self):
+        token = self.csrf_token()
+        for index in range(11):
+            response = self.client.post("/", data={
+                "url": f"https://example{index}.org/private-path?token=private-value",
+                "csrf_token": token,
+            })
+            self.assertEqual(response.status_code, 200)
+
+        rejected = self.client.post("/history/export")
+        self.assertEqual(rejected.status_code, 400)
+        response = self.client.post("/history/export", data={"csrf_token": token})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertIn("attachment", response.headers["Content-Disposition"])
+        self.assertEqual(response.json["version"], 1)
+        self.assertEqual([scan["origin"] for scan in response.json["scans"]],
+                         [f"https://example{i}.org" for i in reversed(range(11))])
+        self.assertNotIn("private-", response.get_data(as_text=True))
+        self.assertEqual(len(self.read_history()), 11)
+
     def test_scan_and_clear_require_a_valid_csrf_token(self):
         token = self.csrf_token()
         rejected_scan = self.client.post("/", data={"url": "https://example.com/"})
