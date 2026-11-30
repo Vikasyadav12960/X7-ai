@@ -105,6 +105,10 @@
             {% endfor %}
           </tbody>
         </table>
+        <form class="clear" method="post" action="{{ url_for('export_history') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit">Download history (JSON)</button>
+        </form>
         <details class="clear">
           <summary>Clear history</summary>
           <form method="post" action="{{ url_for('clear_history') }}">
