@@ -65,6 +65,8 @@ Ollama receives the score, classification, and rule-generated indicators at `127
 
 X7 AI keeps scan history in the local SQLite database and shows the ten most recent scans. It records the URL origin (scheme, host, and optional port), the score, the classification, the indicators, and the scan time. URL credentials, paths, query strings, and fragments are discarded from history. The app redacts legacy history when it opens an existing database. Use **Clear history** in the app to remove all saved scans. Existing database backups retain the data they contained when created.
 
+Select **Download history (JSON)** to save a copy of every saved scan, newest first. The file includes the same origins and rule results stored in SQLite. Keep the download private if the domains you scan are sensitive.
+
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | `X7_DATABASE` | `x7.db` in the project directory | Use a different SQLite file. |
