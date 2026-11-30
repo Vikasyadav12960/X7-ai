@@ -2,6 +2,12 @@
 
 X7 AI is a local URL risk checker. Paste a link to see a risk score, the signals behind it, and your recent scans. The scanner examines the text you submit and works offline once its Python dependencies are installed.
 
+## Current release
+
+The redesigned scanner is on `main`. You can review and clear recent scans or download the full history as JSON. History keeps only the URL origin. Local explanations are available through Ollama when you opt in.
+
+The release and history export passed all 14 automated checks, including tests for redacting older scans and exporting more than the ten rows shown on screen. [View the verification run](https://github.com/Vikasyadav12960/X7-ai/actions/runs/46363192084).
+
 ## Quick start
 
 Use Python 3.10 or later. From the project directory, create a virtual environment, install the dependencies, and run the app.
