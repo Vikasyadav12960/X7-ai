@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 venv/
 __pycache__/
 *.db
@@ -12,3 +13,47 @@ __pycache__/
 
 # Local databases
 *.db
+=======
+
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local configuration
+.vscode/
+
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local configuration
+.vscode/
+
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local configuration
+.vscode/
+>>>>>>> 4d24480 (chore: configure Python gitignore)
