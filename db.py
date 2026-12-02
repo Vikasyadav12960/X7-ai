@@ -55,12 +55,18 @@ def save_scan(url, verdict, score, reasons, *, database=DB_NAME):
         )
 
 
-def get_recent_scans(limit=10, *, database=DB_NAME):
+@contextmanager
+def scan_rows(limit=-1, *, database=DB_NAME):
     with get_connection(database) as conn:
-        return conn.execute(
+        yield conn.execute(
             "SELECT id, url, verdict, score, reasons, created_at FROM scans ORDER BY id DESC LIMIT ?",
             (limit,),
-        ).fetchall()
+        )
+
+
+def get_recent_scans(limit=10, *, database=DB_NAME):
+    with scan_rows(limit, database=database) as rows:
+        return rows.fetchall()
 
 
 def clear_scans(*, database=DB_NAME):

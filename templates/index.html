@@ -92,7 +92,9 @@
         <span class="panel-icon icon-clock" aria-hidden="true"></span>
         <h2 id="history-title">Recent scans</h2>
       </div>
-      {% if scans %}
+      {% if not history_available %}
+        <p class="empty-history">Scan history is temporarily unavailable.</p>
+      {% elif scans %}
         <table>
           <thead><tr><th scope="col">Origin</th><th scope="col">Verdict</th><th scope="col">Score</th></tr></thead>
           <tbody>

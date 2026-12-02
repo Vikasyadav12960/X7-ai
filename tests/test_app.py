@@ -123,6 +123,14 @@ class ScanAppTests(unittest.TestCase):
         self.assertEqual(cleared.status_code, 200)
         self.assertEqual(self.read_history(), [])
 
+    def test_export_database_error_returns_unavailable_instead_of_empty_history(self):
+        token = self.csrf_token()
+        with patch("app.scan_rows", side_effect=sqlite3.OperationalError("unavailable")):
+            response = self.client.post("/history/export", data={"csrf_token": token})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"Scan history is temporarily unavailable", response.data)
+        self.assertNotIn(b"No scans yet", response.data)
+
     def test_legacy_history_is_redacted_and_keeps_assessment_after_restart(self):
         legacy_database = self.database.with_name("legacy.db")
         with closing(sqlite3.connect(legacy_database)) as connection:

@@ -3,12 +3,13 @@
 import os
 import secrets
 import sqlite3
+from tempfile import SpooledTemporaryFile
 
-from flask import Flask, abort, flash, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, get_flashed_messages, redirect, render_template, request, send_file, session, url_for
 
 from ai import MODEL, TIMEOUT, analyze_url
 from checker import MAX_URL_LENGTH, InvalidURL, scan_url
-from db import DB_NAME, clear_scans, get_recent_scans, init_db, save_scan
+from db import DB_NAME, clear_scans, get_recent_scans, init_db, save_scan, scan_rows
 
 
 MAX_FORM_BYTES = 32_768
@@ -56,6 +57,7 @@ def create_app(test_config=None):
             "index.html",
             result=result,
             scans=scans,
+            history_available=include_history,
             error=error,
             notice=notices[0] if notices else None,
             csrf_token=token,
@@ -109,20 +111,30 @@ def create_app(test_config=None):
     @app.post("/history/export")
     def export_history():
         validate_csrf()
-        # SQLite treats a negative LIMIT as unlimited. The dashboard still shows only ten rows.
-        scans = get_recent_scans(limit=-1, database=database)
-        response = jsonify(version=1, scans=[
-            {
-                "origin": scan["url"],
-                "score": scan["score"],
-                "verdict": scan["verdict"],
-                "indicators": scan["reasons"].split(" | ") if scan["reasons"] else [],
-                "created_at_utc": scan["created_at"],
-            }
-            for scan in scans
-        ])
-        response.headers["Content-Disposition"] = 'attachment; filename="x7-scan-history.json"'
-        return response
+        output = SpooledTemporaryFile(max_size=256 * 1024, mode="w+b")
+        try:
+            output.write(b'{"version":1,"scans":[')
+            with scan_rows(database=database) as rows:
+                for index, scan in enumerate(rows):
+                    if index:
+                        output.write(b",")
+                    output.write(app.json.dumps({
+                        "origin": scan["url"],
+                        "score": scan["score"],
+                        "verdict": scan["verdict"],
+                        "indicators": scan["reasons"].split(" | ") if scan["reasons"] else [],
+                        "created_at_utc": scan["created_at"],
+                    }).encode("utf-8"))
+            output.write(b"]}\n")
+            output.seek(0)
+            return send_file(output, mimetype="application/json", as_attachment=True,
+                             download_name="x7-scan-history.json")
+        except OSError:
+            output.close()
+            abort(503, "The history download could not be prepared. Check available disk space.")
+        except BaseException:
+            output.close()
+            raise
 
     @app.errorhandler(400)
     def bad_request(error):
