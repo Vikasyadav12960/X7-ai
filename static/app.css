@@ -28,8 +28,6 @@ button, summary { cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-size: 21px; font-weight: 750; letter-spacing: -.04em; }
 .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--accent); color: #17210d; font: 800 15px/1 system-ui, sans-serif; letter-spacing: -.08em; }
 .brand-ai { color: var(--muted); }
-.local-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-.local-status span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #c1f48013; }
 
 .intro { padding: 63px 0 34px; }
 .intro h1 { font-size: clamp(35px, 6.2vw, 64px); line-height: 1.03; letter-spacing: -.065em; }
@@ -111,6 +109,18 @@ th, .history-score span { color: var(--muted); }
 .danger-button { margin-top: 8px; padding: 6px 10px; color: var(--danger); background: var(--surface); border: 1px solid var(--danger); border-radius: 6px; }
 .danger-button:hover { background: #452629; }
 footer { padding: 19px 0 35px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+.memory-page { padding-bottom: 2rem; overflow-wrap: anywhere; }
+.memory-panel { padding: clamp(15px, 4vw, 24px); }
+.memory-page > .memory-panel { margin-top: 16px; }
+.memory-panel h2 { margin-bottom: 18px; font-size: 18px; }
+.memory-panel label:not(:first-of-type) { margin-top: 14px; }
+.memory-panel textarea { width: 100%; resize: vertical; padding: 11px 13px; border: 1px solid #435046; border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.memory-panel .primary + a { margin-left: 12px; }
+.memory-entries { list-style: none; margin: 16px 0 0; padding: 0; }
+.memory-entries li, .memory-delete { border-top: 1px solid var(--line); padding: 12px 0; }
+.memory-entries p { margin-top: 4px; color: var(--muted); white-space: pre-wrap; }
+.memory-delete { margin-top: 18px; }
 
 @media (max-width: 720px) {
   .shell { width: calc(100% - 36px); }

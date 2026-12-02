@@ -10,6 +10,7 @@ from flask import Flask, abort, flash, get_flashed_messages, redirect, render_te
 from ai import MODEL, TIMEOUT, analyze_url
 from checker import MAX_URL_LENGTH, InvalidURL, scan_url
 from db import DB_NAME, clear_scans, get_recent_scans, init_db, save_scan, scan_rows
+from memory_web import create_memory_blueprint
 
 
 MAX_FORM_BYTES = 32_768
@@ -47,10 +48,13 @@ def create_app(test_config=None):
     database = app.config["DATABASE"]
     init_db(database)
 
-    def page(*, result=None, error=None, status=200, include_history=True):
+    def csrf_token():
         token = session.get("csrf_token")
         if not token:
             token = session["csrf_token"] = secrets.token_urlsafe(32)
+        return token
+
+    def page(*, result=None, error=None, status=200, include_history=True):
         scans = get_recent_scans(database=database) if include_history else []
         notices = get_flashed_messages()
         return render_template(
@@ -60,7 +64,7 @@ def create_app(test_config=None):
             history_available=include_history,
             error=error,
             notice=notices[0] if notices else None,
-            csrf_token=token,
+            csrf_token=csrf_token(),
             max_url_length=MAX_URL_LENGTH,
             ai_enabled=app.config["OLLAMA_ENABLED"],
         ), status
@@ -70,6 +74,8 @@ def create_app(test_config=None):
         provided = request.form.get("csrf_token", "")
         if not expected or not secrets.compare_digest(expected.encode(), provided.encode()):
             abort(400, "This form expired or could not be verified. Reload the page and try again.")
+
+    app.register_blueprint(create_memory_blueprint(database, csrf_token, validate_csrf))
 
     @app.get("/")
     def index():

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project memory · X7 AI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar"><nav class="shell topbar-content" aria-label="X7 navigation">
+    <a class="brand" href="{{ url_for('memory.home') }}"><span class="brand-mark" aria-hidden="true">X7</span> Project memory</a>
+    <a href="{{ url_for('index') }}">Link scanner</a>
+  </nav></header>
+  <main class="shell memory-page">
+    <div class="intro"><h1>{{ note.title if note else 'Project memory' }}</h1></div>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    {% if note %}
+      <a href="{{ url_for('memory.home') }}">Back to notes</a>
+      <div class="panel memory-panel">
+        <form method="post" enctype="multipart/form-data" action="{{ url_for('memory.update_note', note_id=note.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="version" value="{{ version }}">
+          <label for="note-body">Note</label><textarea id="note-body" name="body" maxlength="120000" rows="12" required>{{ '\n' }}{{ note.body }}</textarea>
+          <button class="primary" name="action" value="save">Save changes</button>
+        </form>
+        <details class="memory-delete"><summary>Delete this note</summary>
+          <form method="post" action="{{ url_for('memory.update_note', note_id=note.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="version" value="{{ version }}">
+            <button class="danger-button" name="action" value="delete">Permanently delete note</button>
+          </form>
+        </details>
+      </div>
+    {% else %}
+      <div class="workspace">
+        <section class="panel memory-panel" aria-labelledby="saved-notes">
+          <h2 id="saved-notes">Saved notes</h2>
+          <form method="post" action="{{ url_for('memory.search') }}" role="search">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="note-search">Search titles and note text</label><input type="text" id="note-search" name="query" value="{{ query }}" maxlength="180">
+            <button class="primary">Search</button>
+            {% if query %}<a href="{{ url_for('memory.home') }}">Clear search</a>{% endif %}
+          </form>
+          <ul class="memory-entries">
+          {% for saved in notes %}<li><a href="{{ url_for('memory.show_note', note_id=saved.id) }}">{{ saved.title }}</a><p>{{ saved.excerpt }}</p></li>
+          {% else %}<li>{{ 'No notes match this search.' if query else 'No notes saved.' }}</li>{% endfor %}
+          </ul>
+          {% if more or page > 1 %}<form method="post" action="{{ url_for('memory.search') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="query" value="{{ query }}">
+            {% if page > 1 %}<button class="primary" name="page" value="{{ page - 1 }}">Previous page</button>{% endif %}
+            {% if more %}<button class="primary" name="page" value="{{ page + 1 }}">Next page</button>{% endif %}
+          </form>{% endif %}
+        </section>
+        <section class="panel memory-panel" aria-labelledby="new-note">
+          <h2 id="new-note">Add a note</h2>
+          <form method="post" enctype="multipart/form-data" action="{{ url_for('memory.add_note') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="note-title">Title</label><input type="text" id="note-title" name="title" maxlength="150" required>
+            <label for="new-body">Note</label><textarea id="new-body" name="body" maxlength="120000" rows="6" required></textarea>
+            <button class="primary">Save note</button>
+          </form>
+        </section>
+      </div>
+    {% endif %}
+  </main>
+</body>
+</html>

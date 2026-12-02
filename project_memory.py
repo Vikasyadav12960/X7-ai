@@ -1,6 +1,7 @@
 """Save project notes locally and move them between X7 installations and AI models."""
 
 import argparse
+import hashlib
 import json
 import os
 import sqlite3
@@ -33,13 +34,47 @@ def validate_note(title, body):
         value.encode("utf-8")
 
 
-def remember(database, title, body):
+def remember(database, title, body, *, replace=True):
     validate_note(title, body)
     with memory_connection(database) as conn:
-        conn.execute("""
-            INSERT INTO project_memory (title, body) VALUES (?, ?)
-            ON CONFLICT(title) DO UPDATE SET body = excluded.body
-        """, (title, body))
+        conflict = "UPDATE SET body=excluded.body" if replace else "NOTHING"
+        result = conn.execute(f"INSERT INTO project_memory(title, body) VALUES (?, ?) ON CONFLICT(title) DO {conflict}",
+                              (title, body))
+        if result.rowcount == 0:
+            raise ValueError("A note already uses this title. Choose a different title.")
+
+
+def search_memory(database, query="", page=1, page_size=20):
+    with memory_connection(database) as conn:
+        conn.create_function("casefold", 1, str.casefold, deterministic=True)
+        rows = conn.execute("""SELECT rowid AS id, title, substr(body,1,160) AS excerpt
+                               FROM project_memory
+                               WHERE ?='' OR instr(casefold(title), ?) OR instr(casefold(body), ?)
+                               ORDER BY title COLLATE NOCASE, title LIMIT ? OFFSET ?""",
+                            (query, query.casefold(), query.casefold(), page_size + 1, (page - 1) * page_size)).fetchall()
+    return rows[:page_size], len(rows) > page_size
+
+
+def read_note(database, note_id):
+    with memory_connection(database) as conn:
+        return conn.execute("SELECT rowid AS id,title,body FROM project_memory WHERE rowid=?", (note_id,)).fetchone()
+
+
+def note_version(note):
+    return hashlib.sha256((note["title"] + "\0" + note["body"]).encode("utf-8")).hexdigest()
+
+
+def change_note(database, note_id, version, body=None):
+    with memory_connection(database) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        note = conn.execute("SELECT title,body FROM project_memory WHERE rowid=?", (note_id,)).fetchone()
+        if not note or note_version(note) != version:
+            raise ValueError("The note changed. Reopen it before saving or deleting.")
+        if body is None:
+            conn.execute("DELETE FROM project_memory WHERE rowid=?", (note_id,))
+        else:
+            validate_note(note["title"], body)
+            conn.execute("UPDATE project_memory SET body=? WHERE rowid=?", (body, note_id))
 
 
 def export_memory(database, destination):
