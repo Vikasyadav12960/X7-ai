@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from db import get_recent_scans, init_db, save_scan
@@ -85,3 +86,24 @@ class ProjectMemoryTests(unittest.TestCase):
             export_memory(self.database, export)
         self.assertEqual(json.loads(export.read_text(encoding="utf-8")), original)
         self.assertEqual(get_recent_scans(database=self.database)[0]["url"], "https://example.com")
+
+    def test_oversized_transfers_leave_no_partial_file_or_database(self):
+        output = self.folder / "handoff.json"
+        remember(self.database, "Decision", "Text" * 100)
+        with patch("project_memory.MAX_PACKAGE_BYTES", 128):
+            with self.assertRaisesRegex(ValueError, "handoff limit"):
+                export_memory(self.database, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(list(self.folder.glob(".x7-memory-*")), [])
+            output.write_bytes(b" " * 129)
+            restored = self.folder / "restore.db"
+            with self.assertRaisesRegex(ValueError, "byte limit"):
+                import_memory(restored, output)
+            self.assertFalse(restored.exists())
+
+    def test_duplicate_json_fields_are_rejected(self):
+        source = self.folder / "handoff.json"
+        source.write_text('{"format":"x7-project-memory","version":2,"version":1,"notes":[]}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate field"):
+            import_memory(self.database, source)
+        self.assertFalse(self.database.exists())

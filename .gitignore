@@ -22,4 +22,5 @@ __pycache__/
 *.bak
 /private/
 /x7-handoff*.json
+/.x7-memory-*
 /x7-scan-history*.json

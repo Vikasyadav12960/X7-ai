@@ -4,10 +4,14 @@ import argparse
 import json
 import os
 import sqlite3
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
 from db import DB_NAME, get_connection
+
+MAX_NOTE_CHARS = 120_000
+MAX_PACKAGE_BYTES = 16 * 1024 * 1024
 
 
 @contextmanager
@@ -23,7 +27,7 @@ def memory_connection(database):
 
 
 def validate_note(title, body):
-    for value, label, limit in ((title, "Title", 150), (body, "Note", 120_000)):
+    for value, label, limit in ((title, "Title", 150), (body, "Note", MAX_NOTE_CHARS)):
         if not isinstance(value, str) or not value.strip() or len(value) > limit or "\x00" in value:
             raise ValueError(f"{label} must contain text and be at most {limit:,} characters.")
         value.encode("utf-8")
@@ -39,18 +43,60 @@ def remember(database, title, body):
 
 
 def export_memory(database, destination):
-    with memory_connection(database) as conn:
-        rows = conn.execute("SELECT title, body FROM project_memory ORDER BY title")
-        notes = [dict(row) for row in rows]
-    with destination.open("x", encoding="utf-8", newline="\n") as output:
-        json.dump({"format": "x7-project-memory", "version": 1, "notes": notes}, output,
-                  ensure_ascii=False, indent=2)
-        output.write("\n")
-    return len(notes)
+    count = 0
+    written = 0
+    staged = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".x7-memory-", delete=False) as output:
+            staged = Path(output.name)
+
+            def write(text):
+                nonlocal written
+                chunk = text.encode("utf-8")
+                written += len(chunk)
+                if written > MAX_PACKAGE_BYTES:
+                    raise ValueError("Project memory exceeds the 16 MiB handoff limit.")
+                output.write(chunk)
+
+            write('{"format":"x7-project-memory","version":1,"notes":[')
+            with memory_connection(database) as conn:
+                for row in conn.execute("SELECT title, body FROM project_memory ORDER BY title"):
+                    if count:
+                        write(",")
+                    write("\n" + json.dumps(dict(row), ensure_ascii=False))
+                    count += 1
+            write("\n]}\n")
+            output.flush()
+            os.fsync(output.fileno())
+        if os.name == "nt":
+            os.rename(staged, destination)  # Windows rename refuses to replace an existing file.
+        else:
+            os.link(staged, destination)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+    return count
+
+
+def read_bounded_utf8(source, limit):
+    with source.open("rb") as file:
+        data = file.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Input exceeds the {limit:,}-byte limit.")
+    return data.decode("utf-8-sig")
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate field in the export: {key!r}.")
+        result[key] = value
+    return result
 
 
 def import_memory(database, source):
-    snapshot = json.loads(source.read_text(encoding="utf-8-sig"))
+    snapshot = json.loads(read_bounded_utf8(source, MAX_PACKAGE_BYTES), object_pairs_hook=unique_fields)
     if (not isinstance(snapshot, dict) or set(snapshot) != {"format", "version", "notes"}
             or snapshot["format"] != "x7-project-memory" or type(snapshot["version"]) is not int
             or snapshot["version"] != 1 or not isinstance(snapshot["notes"], list)):
@@ -93,7 +139,8 @@ def main(argv=None):
 
     try:
         if args.command == "remember":
-            remember(args.database, args.title, args.file.read_text(encoding="utf-8-sig"))
+            body = read_bounded_utf8(args.file, MAX_NOTE_CHARS * 4 + 3).replace("\r\n", "\n").replace("\r", "\n")
+            remember(args.database, args.title, body)
             print("Saved 1 note.")
         elif args.command == "export":
             print(f"Exported {export_memory(args.database, args.file)} note(s).")
