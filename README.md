@@ -16,7 +16,7 @@ Use Python 3.10 or later. From the project directory, create a virtual environme
 
 ```powershell
 python -m venv venv
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip install -r requirements-runtime.txt
 .\venv\Scripts\python.exe app.py
 ```
 
@@ -24,7 +24,7 @@ python -m venv venv
 
 ```sh
 python3 -m venv venv
-./venv/bin/python -m pip install -r requirements.txt
+./venv/bin/python -m pip install -r requirements-runtime.txt
 ./venv/bin/python app.py
 ```
 
