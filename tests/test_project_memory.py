@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from db import get_recent_scans, init_db, save_scan
+from db import configured_database, get_recent_scans, init_db, save_scan
 from project_memory import export_memory, import_memory, remember
 
 
@@ -107,3 +107,27 @@ class ProjectMemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate field"):
             import_memory(self.database, source)
         self.assertFalse(self.database.exists())
+
+    def test_default_location_copies_existing_data_once_and_respects_override(self):
+        legacy = self.folder / "checkout.db"
+        destination = self.folder / "per-user" / "x7.db"
+        init_db(legacy)
+        save_scan("https://example.org/private", "safe", 0, [], database=legacy)
+        remember(legacy, "Decision", "Saved before the migration")
+        with patch("db.DB_NAME", destination), patch("db.LEGACY_DB", legacy), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(configured_database(), destination)
+            self.assertEqual(get_recent_scans(database=destination)[0]["url"], "https://example.org")
+            snapshot = self.folder / "migration.json"
+            export_memory(destination, snapshot)
+            self.assertIn("Saved before the migration", snapshot.read_text(encoding="utf-8"))
+            remember(destination, "Decision", "Edited after the migration")
+            self.assertEqual(configured_database(), destination)
+            self.assertIn("Edited after the migration", export_text(destination, self.folder / "updated.json"))
+            with patch.dict(os.environ, {"X7_DATABASE": str(self.database)}):
+                self.assertEqual(configured_database(), self.database)
+                self.assertFalse(self.database.exists())
+
+
+def export_text(database, path):
+    export_memory(database, path)
+    return path.read_text(encoding="utf-8")

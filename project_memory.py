@@ -9,7 +9,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from db import DB_NAME, get_connection
+from db import configured_database, get_connection
 
 MAX_NOTE_CHARS = 120_000
 MAX_PACKAGE_BYTES = 16 * 1024 * 1024
@@ -162,8 +162,7 @@ def import_memory(database, source):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, default=os.getenv("X7_DATABASE") or DB_NAME,
-                        help="SQLite file (defaults to X7_DATABASE or x7.db)")
+    parser.add_argument("--database", type=Path, help="SQLite file (defaults to X7_DATABASE or per-user storage)")
     commands = parser.add_subparsers(dest="command", required=True)
     save = commands.add_parser("remember", help="save or replace a note from a UTF-8 text file")
     save.add_argument("title")
@@ -173,14 +172,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
+        database = args.database or configured_database()
         if args.command == "remember":
             body = read_bounded_utf8(args.file, MAX_NOTE_CHARS * 4 + 3).replace("\r\n", "\n").replace("\r", "\n")
-            remember(args.database, args.title, body)
+            remember(database, args.title, body)
             print("Saved 1 note.")
         elif args.command == "export":
-            print(f"Exported {export_memory(args.database, args.file)} note(s).")
+            print(f"Exported {export_memory(database, args.file)} note(s).")
         else:
-            print(f"Imported {import_memory(args.database, args.file)} new note(s).")
+            print(f"Imported {import_memory(database, args.file)} new note(s).")
     except (OSError, ValueError, RecursionError, sqlite3.Error) as error:
         parser.exit(1, f"X7 project memory: {error}\n")
 

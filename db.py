@@ -1,14 +1,57 @@
 """SQLite storage for local scan history."""
 
+import os
 import sqlite3
+import sys
+import tempfile
 from contextlib import closing, contextmanager
 from pathlib import Path
 
 from checker import InvalidURL, redact_url
 
 
-DB_NAME = Path(__file__).resolve().with_name("x7.db")
+LEGACY_DB = Path(__file__).resolve().with_name("x7.db")
+
+
+def default_database_path():
+    if os.name == "nt":
+        folder = Path(os.environ["LOCALAPPDATA"]) if os.environ.get("LOCALAPPDATA") else Path.home() / "AppData" / "Local"
+        return folder / "X7" / "x7.db"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "X7" / "x7.db"
+    xdg = Path(os.environ.get("XDG_DATA_HOME", ""))
+    folder = xdg if xdg.is_absolute() else Path.home() / ".local" / "share"
+    return folder / "x7" / "x7.db"
+
+
+DB_NAME = default_database_path()
 SCHEMA_VERSION = 1
+
+
+def configured_database():
+    if explicit := os.getenv("X7_DATABASE") or os.getenv("X7_DB_PATH"):
+        return Path(explicit)
+    DB_NAME.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if DB_NAME.exists() or not LEGACY_DB.is_file():
+        return DB_NAME
+
+    handle, name = tempfile.mkstemp(prefix=".x7-migration-", dir=DB_NAME.parent)
+    os.close(handle)
+    staged = Path(name)
+    try:
+        with closing(sqlite3.connect(LEGACY_DB.as_uri() + "?mode=ro", uri=True)) as old:
+            with closing(sqlite3.connect(staged)) as new:
+                old.backup(new)
+        try:
+            if os.name == "nt":
+                os.rename(staged, DB_NAME)
+            else:
+                os.link(staged, DB_NAME)
+        except FileExistsError:
+            pass
+    finally:
+        staged.unlink(missing_ok=True)
+    return DB_NAME
 
 
 @contextmanager

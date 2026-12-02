@@ -9,7 +9,7 @@ from flask import Flask, abort, flash, get_flashed_messages, redirect, render_te
 
 from ai import MODEL, TIMEOUT, analyze_url
 from checker import MAX_URL_LENGTH, InvalidURL, scan_url
-from db import DB_NAME, clear_scans, get_recent_scans, init_db, save_scan, scan_rows
+from db import clear_scans, configured_database, get_recent_scans, init_db, save_scan, scan_rows
 from memory_web import create_memory_blueprint
 
 
@@ -23,7 +23,7 @@ _CSP = (
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_mapping(
-        DATABASE=os.getenv("X7_DATABASE") or DB_NAME,
+        DATABASE=None,
         SECRET_KEY=secrets.token_hex(32),
         TRUSTED_HOSTS=["127.0.0.1", "localhost"],
         SESSION_COOKIE_NAME="x7_session",
@@ -45,7 +45,8 @@ def create_app(test_config=None):
         raise ValueError("X7_OLLAMA_TIMEOUT must be greater than 0 and at most 120 seconds.") from error
     app.config["OLLAMA_TIMEOUT"] = timeout
 
-    database = app.config["DATABASE"]
+    database = app.config["DATABASE"] or configured_database()
+    app.config["DATABASE"] = database
     init_db(database)
 
     def csrf_token():
