@@ -1,12 +1,10 @@
 # X7 AI
 
-X7 AI is a local URL risk checker. Paste a link to see a risk score, the signals behind it, and your recent scans. The scanner examines the text you submit and works offline once its Python dependencies are installed.
+X7 AI runs a local URL risk scanner and a project-memory workspace. Use the scanner to inspect a link offline. Open **Project memory** to save, find, edit, and delete notes in the same SQLite database used by the memory CLI.
 
 ## Current release
 
-The redesigned scanner is on `main`. You can review and clear recent scans or download the full history as JSON. History keeps only the URL origin. Local explanations are available through Ollama when you opt in.
-
-The release and history export passed all 14 automated checks, including tests for redacting older scans and exporting more than the ten rows shown on screen. [View the verification run](https://github.com/Vikasyadav12960/X7-ai/actions/runs/46363192084).
+You can review and clear recent scans or download the full history as JSON. History keeps only the URL origin. Ollama explanations use an installed local model when you opt in. See [CHANGELOG.md](CHANGELOG.md) for changes and [ARCHITECTURE.md](ARCHITECTURE.md) for implemented behavior and remaining work.
 
 ## Quick start
 
@@ -65,7 +63,7 @@ $env:X7_ENABLE_OLLAMA = "1"
 X7_ENABLE_OLLAMA=1 ./venv/bin/python app.py
 ```
 
-Ollama receives the score, classification, and rule-generated indicators at `127.0.0.1:11434`. The rules determine the result in every case. If Ollama is unavailable, the app provides an explanation from the rules.
+Ollama receives the score, classification, and rule-generated indicators at `127.0.0.1:11434` after X7 verifies that the selected model appears in Ollama's local inventory without an upstream host or model. The rules determine the result in every case. Missing or remote models fall back to the rules. For server-wide cloud controls, see the [Ollama cloud settings](https://docs.ollama.com/cloud).
 
 ## History and local configuration
 
@@ -75,16 +73,20 @@ Select **Download history (JSON)** to save a copy of every saved scan, newest fi
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
-| `X7_DATABASE` | `x7.db` in the project directory | Use a different SQLite file. |
+| `X7_DATABASE` | Per-user X7 data directory | Use a different SQLite file. `X7_DB_PATH` is accepted as a fallback. |
 | `X7_ENABLE_OLLAMA` | Disabled | Set to `1` to enable model explanations. |
 | `X7_OLLAMA_MODEL` | `hermes3:latest` | Select an installed local Ollama model. |
 | `X7_OLLAMA_TIMEOUT` | `15` seconds | Set an Ollama request timeout greater than zero and up to 120 seconds. |
 
 The bundled server binds to `127.0.0.1:5000` with Flask debug mode off. It is intended for single-user local use. Keep both X7 AI and Ollama on loopback. Anyone who can access the X7 AI instance can access its scan history.
 
+X7 defaults to `%LOCALAPPDATA%\X7\x7.db` on Windows, `~/Library/Application Support/X7/x7.db` on macOS, and `$XDG_DATA_HOME/x7/x7.db` (usually `~/.local/share/x7/x7.db`) on Linux. If this file is missing and the checkout contains an older `x7.db`, X7 copies it using SQLite's backup API. After verifying the copy, you can move the old file out of a synced checkout into private storage.
+
 ## Portable project memory
 
-Save project decisions or context as named notes, then export them as a UTF-8 JSON handoff. You can attach the handoff to a chat with another model or import it into X7 on another machine. The command stores notes locally in SQLite. It makes no model calls and the handoff contains only the notes you entered, without scan history.
+Open **Project memory** at `/memory` to browse or search saved notes. Open a note to edit or delete it. If a CLI update changes the note while the browser is open, the browser asks you to review the current content before saving. The workspace and CLI share the same SQLite notes and work offline.
+
+Use the CLI to export a UTF-8 JSON handoff. Review it before attaching it to an external assistant, or import it into another X7 database. The handoff includes only project notes. X7 makes no model calls during memory operations.
 
 After the quick start setup, run these commands from the project directory in PowerShell. On macOS or Linux, use `./venv/bin/python` and the equivalent file paths.
 
@@ -94,7 +96,7 @@ After the quick start setup, run these commands from the project directory in Po
 .\venv\Scripts\python.exe project_memory.py --database .\restored.db import .\x7-handoff.json
 ```
 
-Use a UTF-8 text or Markdown file for each note. Running `remember` again with the same title updates that note. Export requires a new filename. Import adds missing titles, skips identical notes, and cancels the whole import if a title has different text. Memory uses `X7_DATABASE` or the same default `x7.db` as the scanner, unless you pass `--database`. Review the plain-text handoff before sharing it with another model.
+Use a UTF-8 text or Markdown file for each note. Running `remember` again with the same title updates that note. Notes allow up to 120,000 characters. Export requires a new filename and publishes a complete file once writing succeeds. Version 1 handoffs support up to 16 MiB. Import adds missing titles, skips identical notes, and cancels the whole import if a title has different text. Memory uses the same configured database as the scanner unless you pass `--database`. Keep exports and private input files outside source control, or put them in the ignored `private/` directory.
 
 ## Run the tests
 
