@@ -1,59 +1,25 @@
-<<<<<<< HEAD
+# Python environments and caches
 venv/
+.venv/
 __pycache__/
-*.db
-.env
-
-# Python cache
 *.py[cod]
+.pytest_cache/
 
-# Temporary backups
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.vscode/
+
+# Private databases, SQLite sidecars and backups
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 *.backup
 *.bak
-
-# Local databases
-*.db
-=======
-
-# Python environment
-venv/
-.venv/
-__pycache__/
-*.pyc
-
-# Secrets
-.env
-.env.*
-!.env.example
-
-# Local configuration
-.vscode/
-
-# Python environment
-venv/
-.venv/
-__pycache__/
-*.pyc
-
-# Secrets
-.env
-.env.*
-!.env.example
-
-# Local configuration
-.vscode/
-
-# Python environment
-venv/
-.venv/
-__pycache__/
-*.pyc
-
-# Secrets
-.env
-.env.*
-!.env.example
-
-# Local configuration
-.vscode/
->>>>>>> 4d24480 (chore: configure Python gitignore)
+/private/
+/x7-handoff*.json
+/x7-scan-history*.json
