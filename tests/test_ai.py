@@ -19,7 +19,8 @@ class OllamaTests(unittest.TestCase):
     @patch("urllib.request.build_opener")
     def test_enabled_ollama_sends_only_rule_output_to_local_endpoint(self, build_opener):
         open_request = build_opener.return_value.open
-        open_request.return_value = io.BytesIO(b'{"response": "Check the source of the link."}')
+        open_request.side_effect = [io.BytesIO(b'{"models":[{"name":"local-test:latest"}]}'),
+                                    io.BytesIO(b'{"response": "Check the source of the link."}')]
 
         explanation, source = analyze_url(
             35, "suspicious", ["Rule indication"], enabled=True, model="local-test", timeout=2
@@ -45,8 +46,17 @@ class OllamaTests(unittest.TestCase):
         )
         for case in cases:
             with self.subTest(case=case):
-                open_request.side_effect = [case if isinstance(case, URLError) else io.BytesIO(case)]
+                open_request.side_effect = [io.BytesIO(b'{"models":[{"name":"hermes3:latest"}]}'),
+                                            case if isinstance(case, URLError) else io.BytesIO(case)]
                 explanation, source = analyze_url(35, "suspicious", ["Rule indication"], enabled=True)
 
                 self.assertEqual(source, "rules")
                 self.assertTrue(explanation)
+
+    @patch("urllib.request.build_opener")
+    def test_remote_alias_never_receives_a_prompt(self, build_opener):
+        transport = build_opener.return_value.open
+        transport.return_value = io.BytesIO(b'{"models":[{"name":"local-test","remote_host":"https://example.org"}]}')
+        self.assertEqual(analyze_url(0, "safe", [], enabled=True, model="local-test")[1], "rules")
+        transport.assert_called_once()
+        self.assertEqual(transport.call_args.args[0].get_method(), "GET")

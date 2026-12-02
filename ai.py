@@ -6,7 +6,7 @@ import threading
 import urllib.request
 
 
-OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+OLLAMA_BASE = "http://127.0.0.1:11434/api"
 MODEL = "hermes3:latest"
 TIMEOUT = 15.0
 MAX_RESPONSE_BYTES = 65_536
@@ -31,7 +31,47 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _ollama_json(opener, path, timeout, payload=None):
+    request = urllib.request.Request(
+        OLLAMA_BASE + path,
+        data=json.dumps(payload).encode("utf-8") if payload is not None else None,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            raw_response = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(raw_response) > MAX_RESPONSE_BYTES:
+            return None
+        body = json.loads(raw_response)
+        return body if isinstance(body, dict) else None
+    except urllib.error.HTTPError as error:
+        error.close()
+    except (OSError, ValueError, RecursionError, http.client.HTTPException):
+        pass
+    return None
+
+
+def _canonical_model(name):
+    name = name.strip().casefold()
+    return name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"
+
+
+def _installed_locally(opener, model, timeout):
+    model = _canonical_model(model)
+    if model.endswith((":cloud", "-cloud:latest")):
+        return False
+    listing = (_ollama_json(opener, "/tags", min(2, timeout)) or {}).get("models")
+    if not isinstance(listing, list):
+        return False
+    return any(isinstance(entry, dict) and isinstance(entry.get("name"), str)
+               and _canonical_model(entry["name"]) == model
+               and not (entry.get("remote_model") or entry.get("remote_host")) for entry in listing)
+
+
 def _explain_with_ollama(score, verdict, reasons, model, timeout):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    if not _installed_locally(opener, model, timeout):
+        return None
     payload = {
         "model": model,
         "system": _SYSTEM_PROMPT,
@@ -39,31 +79,16 @@ def _explain_with_ollama(score, verdict, reasons, model, timeout):
         "stream": False,
         "options": {"temperature": 0.1, "num_predict": 160, "num_ctx": 2048},
     }
-    request = urllib.request.Request(
-        OLLAMA_URL,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-    try:
-        with opener.open(request, timeout=timeout) as response:
-            raw_response = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw_response) > MAX_RESPONSE_BYTES:
-            return None
-        reply = json.loads(raw_response)
-        explanation = reply.get("response") if isinstance(reply, dict) else None
-        if isinstance(explanation, str):
-            explanation = explanation.strip()
-            if 0 < len(explanation) <= MAX_EXPLANATION_LENGTH:
-                # JSON strings can contain lone UTF-16 surrogates that cannot
-                # be written to the UTF-8 HTML response.
+    reply = _ollama_json(opener, "/generate", timeout, payload) or {}
+    explanation = reply.get("response")
+    if isinstance(explanation, str):
+        explanation = explanation.strip()
+        if 0 < len(explanation) <= MAX_EXPLANATION_LENGTH:
+            try:
                 explanation.encode("utf-8")
-                return explanation
-    except urllib.error.HTTPError as error:
-        error.close()
-    except (OSError, ValueError, RecursionError, http.client.HTTPException):
-        pass
+            except UnicodeEncodeError:
+                return None
+            return explanation
     return None
 
 

@@ -61,7 +61,8 @@ class ScanAppTests(unittest.TestCase):
     def test_optional_ollama_explanation_receives_no_submitted_url(self, build_opener):
         self.app.config["OLLAMA_ENABLED"] = True
         open_request = build_opener.return_value.open
-        open_request.return_value = io.BytesIO(b'{"response": "Check the source of the link."}')
+        open_request.side_effect = [io.BytesIO(b'{"models":[{"name":"hermes3:latest"}]}'),
+                                    io.BytesIO(b'{"response": "Check the source of the link."}')]
         response = self.client.post(
             "/",
             data={
@@ -95,7 +96,7 @@ class ScanAppTests(unittest.TestCase):
 
         rejected = self.client.post("/history/export")
         self.assertEqual(rejected.status_code, 400)
-        response = self.client.post("/history/export", data={"csrf_token": token})
+        response = self.client.post("/history/export", data={"csrf_token": token}, buffered=True)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertIn("attachment", response.headers["Content-Disposition"])
