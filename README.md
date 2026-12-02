@@ -82,6 +82,20 @@ Select **Download history (JSON)** to save a copy of every saved scan, newest fi
 
 The bundled server binds to `127.0.0.1:5000` with Flask debug mode off. It is intended for single-user local use. Keep both X7 AI and Ollama on loopback. Anyone who can access the X7 AI instance can access its scan history.
 
+## Portable project memory
+
+Save project decisions or context as named notes, then export them as a UTF-8 JSON handoff. You can attach the handoff to a chat with another model or import it into X7 on another machine. The command stores notes locally in SQLite. It makes no model calls and the handoff contains only the notes you entered, without scan history.
+
+After the quick start setup, run these commands from the project directory in PowerShell. On macOS or Linux, use `./venv/bin/python` and the equivalent file paths.
+
+```powershell
+.\venv\Scripts\python.exe project_memory.py remember "Deployment notes" .\deployment.txt
+.\venv\Scripts\python.exe project_memory.py export .\x7-handoff.json
+.\venv\Scripts\python.exe project_memory.py --database .\restored.db import .\x7-handoff.json
+```
+
+Use a UTF-8 text or Markdown file for each note. Running `remember` again with the same title updates that note. Export requires a new filename. Import adds missing titles, skips identical notes, and cancels the whole import if a title has different text. Memory uses `X7_DATABASE` or the same default `x7.db` as the scanner, unless you pass `--database`. Review the plain-text handoff before sharing it with another model.
+
 ## Run the tests
 
 The tests use temporary data and mock Ollama. Run them with the same virtual environment you created during setup.
