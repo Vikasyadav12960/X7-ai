@@ -121,3 +121,7 @@ The tests use temporary data and mock Ollama. Run them with the same virtual env
 ## License
 
 X7 AI is released under the [MIT License](LICENSE).
+
+## Contributing
+
+Keep each commit focused on one logical change. Include the tests and documentation that explain that change in the same commit.
