@@ -6,7 +6,7 @@ X7 AI is a local URL risk checker. Paste a link to see a risk score, the signals
 
 The redesigned scanner is on `main`. You can review and clear recent scans or download the full history as JSON. History keeps only the URL origin. Local explanations are available through Ollama when you opt in.
 
-The release and history export passed all 14 automated checks, including tests for redacting older scans and exporting more than the ten rows shown on screen. [View the verification run](https://github.com/Vikasyadav12960/X7-ai/actions/runs/46363192084).
+An earlier release and history export passed 14 automated checks, including tests for redacting older scans and exporting more than the ten rows shown on screen. [View the verification run](https://github.com/Vikasyadav12960/X7-ai/actions/runs/46363192084).
 
 ## Quick start
 
@@ -29,6 +29,16 @@ python3 -m venv venv
 ```
 
 Open [X7 AI on localhost](http://127.0.0.1:5000) and try `https://example.com`. Press Ctrl+C in the terminal to stop the server.
+
+## Run the local release server
+
+After installing the runtime requirements, start Waitress from the project directory. It calls the same application factory as the development server. Keep it bound to loopback for single-user access.
+
+```powershell
+.\venv\Scripts\waitress-serve.exe --listen=127.0.0.1:5000 --call app:create_app
+```
+
+On macOS or Linux use `./venv/bin/waitress-serve` with the same arguments. Open [the local scanner](http://127.0.0.1:5000). Stop the process with Ctrl+C before moving or backing up the database.
 
 ## Reading a result
 
